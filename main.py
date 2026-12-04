@@ -1,6 +1,8 @@
 import argparse
 import asyncio
 import logging
+import subprocess
+import sys
 
 from pathlib import Path
 
@@ -126,7 +128,25 @@ async def main():
     print(f"[proxy] listening at *:{args.port}")
     await master.run()
 
+def add_firewall_rule(port: int) -> None:
+    if sys.platform != "win32":
+        return
+    import ctypes
+    cmd = (
+        f'New-NetFirewallRule -DisplayName "Allow Port {port}" '
+        f'-Direction Inbound -Protocol TCP -LocalPort {port} -Action Allow'
+    )
+    ret = ctypes.windll.shell32.ShellExecuteW(
+        None, "runas", "powershell", f'-Command "{cmd}"', None, 1
+    )
+    if ret <= 32:
+        print(f"[proxy] warning: firewall rule may not have been created")
+    else:
+        print(f"[proxy] firewall rule for port {port} created (or already exists)")
+
 try:
+    add_firewall_rule(args.port)
     asyncio.run(main())
 except KeyboardInterrupt:
+    pass
     pass

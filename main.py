@@ -147,7 +147,7 @@ async def main():
     async def _watch():
         await asyncio.sleep(30)
         while not addon.connected:
-            print("[proxy] no connections received yet. Make sure your Chromebook is pointed at this proxy")
+            print("[proxy] no connections received yet. Make sure your Chromebook is pointed at this proxy with the right ip and port provided above.")
             await asyncio.sleep(15)
 
     asyncio.ensure_future(_watch())

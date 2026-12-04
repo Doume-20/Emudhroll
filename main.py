@@ -125,7 +125,15 @@ async def main():
 
     opts.update(emudhra=True)
 
-    print(f"[proxy] listening at *:{args.port}")
+    import socket
+    try:
+        s = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
+        s.connect(("8.8.8.8", 80))
+        ip = s.getsockname()[0]
+        s.close()
+    except Exception:
+        ip = "*"
+    print(f"[proxy] listening at {ip}:{args.port}")
     await master.run()
 
 def fix_execution_policy() -> None:

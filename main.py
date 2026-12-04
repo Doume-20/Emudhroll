@@ -6,7 +6,7 @@ import sys
 
 from pathlib import Path
 
-from mitmproxy import http
+from mitmproxy import http, tls
 from mitmproxy.options import Options
 from mitmproxy.tools.dump import DumpMaster
 
@@ -85,6 +85,9 @@ class DMProxy:
         if self.enroll:
             flow.request.query["deviceid"] = self.deviceid
 
+    def tls_failed_client(self, data: tls.TlsData) -> None:
+        print("[proxy] Chromebook does not trust the cert. Powerwash and try again!")
+
     def response(self, flow: http.HTTPFlow) -> None:
         if not self.policy:
             return
@@ -133,6 +136,7 @@ async def main():
         s.close()
     except Exception:
         ip = "*"
+    print(f"[proxy] make sure your Chromebook is connected to the same Wi-Fi network as this machine")
     print(f"[proxy] listening at {ip}:{args.port}")
     await master.run()
 

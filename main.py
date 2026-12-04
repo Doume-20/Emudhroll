@@ -86,7 +86,7 @@ class DMProxy:
             flow.request.query["deviceid"] = self.deviceid
 
     def tls_failed_client(self, data: tls.TlsData) -> None:
-        print("[proxy] Chromebook does not trust the cert. Powerwash and try again!")
+        print("[proxy] cert rejected: make sure ChromeOS is version 152 or below, or the cert may have been revoked. Powerwash and try again.")
 
     def response(self, flow: http.HTTPFlow) -> None:
         if not self.policy:

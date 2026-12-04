@@ -31,7 +31,7 @@ class DMProxy:
 
         if enroll:
             dmtoken_file = Path("dmtoken.txt")
-            
+
             if dmtoken_file.exists():
                 self.deviceid, self.dmtoken = dmtoken_file.read_text().strip().split(":")
             else:
@@ -179,6 +179,25 @@ def add_firewall_rule(port: int) -> None:
     if sys.platform != "win32":
         return
     try:
+        block_check = subprocess.run(
+            ["powershell", "-Command",
+             f'Get-NetFirewallRule -Direction Inbound -Action Block | Get-NetFirewallPortFilter | Where-Object {{ $_.LocalPort -eq {port} }}'],
+            capture_output=True, text=True
+        )
+        if block_check.stdout.strip():
+            import ctypes
+            remove_cmd = (
+                f"Get-NetFirewallRule -Direction Inbound -Action Block | "
+                f"Get-NetFirewallPortFilter | Where-Object {{ $_.LocalPort -eq {port} }} | "
+                f"ForEach-Object {{ Remove-NetFirewallRule -Name $_.InstanceID }}"
+            )
+            ctypes.windll.shell32.ShellExecuteW(
+                None, "runas", "powershell", f'-Command "{remove_cmd}"', None, 1
+            )
+            import time
+            time.sleep(2)
+            print(f"[proxy] removed inbound block rule(s) for port {port}")
+
         check = subprocess.run(
             ["powershell", "-Command",
              f'Get-NetFirewallRule -DisplayName "Allow Port {port}" -ErrorAction SilentlyContinue'],

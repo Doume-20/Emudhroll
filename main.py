@@ -128,23 +128,68 @@ async def main():
     print(f"[proxy] listening at *:{args.port}")
     await master.run()
 
+def fix_execution_policy() -> None:
+    if sys.platform != "win32":
+        return
+    try:
+        result = subprocess.run(
+            ["powershell", "-Command", "Get-ExecutionPolicy -Scope CurrentUser"],
+            capture_output=True, text=True
+        )
+        policy = result.stdout.strip()
+        if policy in ("Restricted", "Undefined"):
+            subprocess.run(
+                [
+                    "powershell",
+                    "-Command",
+                    "Set-ExecutionPolicy -ExecutionPolicy RemoteSigned -Scope CurrentUser -Force",
+                ],
+                check=True,
+            )
+            print("[proxy] set PowerShell execution policy to RemoteSigned for current user")
+    except Exception as e:
+        print(f"[proxy] warning: could not set execution policy: {e}")
+
 def add_firewall_rule(port: int) -> None:
     if sys.platform != "win32":
         return
-    import ctypes
-    cmd = (
-        f'New-NetFirewallRule -DisplayName "Allow Port {port}" '
-        f'-Direction Inbound -Protocol TCP -LocalPort {port} -Action Allow'
-    )
-    ret = ctypes.windll.shell32.ShellExecuteW(
-        None, "runas", "powershell", f'-Command "{cmd}"', None, 1
-    )
-    if ret <= 32:
-        print(f"[proxy] warning: firewall rule may not have been created")
-    else:
-        print(f"[proxy] firewall rule for port {port} created (or already exists)")
+    try:
+        check = subprocess.run(
+            ["powershell", "-Command",
+             f'Get-NetFirewallRule -DisplayName "Allow Port {port}" -ErrorAction SilentlyContinue'],
+            capture_output=True, text=True
+        )
+        if check.stdout.strip():
+            print(f"[proxy] firewall rule for port {port} already exists")
+            return
+
+        import ctypes
+        cmd = (
+            f"New-NetFirewallRule -DisplayName 'Allow Port {port}' "
+            f"-Direction Inbound -Protocol TCP -LocalPort {port} -Action Allow"
+        )
+        info = ctypes.windll.shell32.ShellExecuteW(
+            None, "runas", "powershell", f'-Command "{cmd}"', None, 1
+        )
+        if info <= 32:
+            print(f"[proxy] warning: UAC prompt was dismissed or failed (firewall rule not created)")
+        else:
+            import time
+            time.sleep(2)
+            verify = subprocess.run(
+                ["powershell", "-Command",
+                 f'Get-NetFirewallRule -DisplayName "Allow Port {port}" -ErrorAction SilentlyContinue'],
+                capture_output=True, text=True
+            )
+            if verify.stdout.strip():
+                print(f"[proxy] firewall rule for port {port} created")
+            else:
+                print(f"[proxy] warning: firewall rule may not have been created")
+    except Exception as e:
+        print(f"[proxy] warning: could not create firewall rule: {e}")
 
 try:
+    fix_execution_policy()
     add_firewall_rule(args.port)
     asyncio.run(main())
 except KeyboardInterrupt:

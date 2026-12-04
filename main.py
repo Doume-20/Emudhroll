@@ -27,6 +27,7 @@ class DMProxy:
         self.master = master
         self.enroll = enroll
         self.policy = policy
+        self.connected = False
 
         if enroll:
             dmtoken_file = Path("dmtoken.txt")
@@ -39,6 +40,9 @@ class DMProxy:
 
         if not enroll and not policy:
             self.psm_response = (Path(__file__).resolve().parent / "payload" / "psm_response.bin").read_bytes()
+
+    def http_connect(self, flow: http.HTTPFlow) -> None:
+        self.connected = True
 
     def request(self, flow: http.HTTPFlow) -> None:
         if self.policy:
@@ -121,7 +125,8 @@ class DMProxy:
 async def main():
     opts = Options(listen_port=args.port, allow_hosts=["m.google.com"])
     master = DumpMaster(opts, with_termlog=args.verbose, with_dumper=args.verbose)
-    master.addons.add(DMProxy(master, enroll=args.enroll, policy=args.policy))
+    addon = DMProxy(master, enroll=args.enroll, policy=args.policy)
+    master.addons.add(addon)
 
     if args.verbose:
         logging.getLogger().setLevel(logging.DEBUG)
@@ -138,6 +143,14 @@ async def main():
         ip = "*"
     print(f"[proxy] make sure your Chromebook is connected to the same Wi-Fi network as this machine")
     print(f"[proxy] listening at {ip}:{args.port}")
+
+    async def _watch():
+        await asyncio.sleep(30)
+        while not addon.connected:
+            print("[proxy] no connections received yet. Make sure your Chromebook is pointed at this proxy")
+            await asyncio.sleep(15)
+
+    asyncio.ensure_future(_watch())
     await master.run()
 
 def fix_execution_policy() -> None:
